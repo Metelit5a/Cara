@@ -1,11 +1,3 @@
-"""
-Report Builder
-
-Assembles the final AnalysisReport from BLP results and model predictions.
-Supports the 3-model pipeline (acne + skin_type + skin_conditions),
-where `skin_conditions` is multi-label.
-"""
-
 import uuid
 from datetime import datetime
 from typing import Dict, Union
@@ -20,8 +12,6 @@ from shared.schemas import (
 
 
 class ReportBuilder:
-    """Builds user-facing analysis reports."""
-
     @staticmethod
     def build_success_report(
         predictions: Dict[str, Union[ModelPrediction, MultiLabelPrediction]],
@@ -31,15 +21,11 @@ class ReportBuilder:
         skin_type_pred = predictions.get("skin_type")
         skin_conditions_pred = predictions.get("skin_conditions")
 
-        # Multi-label findings come out of the BLP already filtered by the
-        # sigmoid threshold. Grab the per-finding confidences the model
-        # emitted (from `MultiLabelPrediction.findings`).
         finding_conf = {
             f.label.value: f.confidence
             for f in (skin_conditions_pred.findings if isinstance(skin_conditions_pred, MultiLabelPrediction) else [])
         }
         skin_conditions = [
-            # Rebuild finding objects so the report carries confidence too.
             _finding_for(label, finding_conf)
             for label in blp_result.skin_conditions
         ]
@@ -62,8 +48,6 @@ class ReportBuilder:
     def build_low_confidence_report(
         predictions: Dict[str, Union[ModelPrediction, MultiLabelPrediction]], message: str
     ) -> AnalysisReport:
-        # Use the highest confidence from any single-label model. Multi-label
-        # scores are per-class and not directly comparable, so we skip them.
         best_conf = max(
             (p.confidence for p in predictions.values() if isinstance(p, ModelPrediction)),
             default=None,
@@ -78,7 +62,6 @@ class ReportBuilder:
 
     @staticmethod
     def build_no_face_report(message: str) -> AnalysisReport:
-        """Face detection failed — the user needs to retake the photo."""
         return AnalysisReport(
             id=str(uuid.uuid4()),
             created_at=datetime.utcnow(),
@@ -97,7 +80,6 @@ class ReportBuilder:
 
 
 def _finding_for(label, conf_lookup: Dict[str, float]):
-    """Build a `SkinConditionFinding` for the report from the BLP label list."""
     from shared.schemas import SkinConditionFinding, SkinCondition
 
     key = label.value if hasattr(label, "value") else str(label)

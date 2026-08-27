@@ -8,9 +8,7 @@ const MEDIAPIPE_WASM = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${M
 const MEDIAPIPE_MODEL =
   'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
 
-// Unified detector interface: detect(canvas) → [{ boundingBox, landmarks }]
 async function initFaceDetector() {
-  // Prefer the browser's native Shape Detection API when available.
   if ('FaceDetector' in window) {
     try {
       // eslint-disable-next-line no-undef
@@ -23,11 +21,9 @@ async function initFaceDetector() {
         },
       };
     } catch {
-      // fall through to MediaPipe
     }
   }
 
-  // MediaPipe fallback — works on Safari/Firefox/etc.
   try {
     const vision = await import(/* webpackIgnore: true */ MEDIAPIPE_ESM);
     const fileset = await vision.FilesetResolver.forVisionTasks(MEDIAPIPE_WASM);
@@ -45,8 +41,6 @@ async function initFaceDetector() {
         return (result.detections || []).map((d) => {
           const bb = d.boundingBox || {};
           const kps = d.keypoints || [];
-          // MediaPipe key-point order: 0 right eye, 1 left eye, 2 nose,
-          // 3 mouth, 4 right ear, 5 left ear. Coordinates are normalised.
           const denorm = (k) => (k ? { x: k.x * W, y: k.y * H } : null);
           const landmarks = [];
           const re = denorm(kps[0]);
@@ -88,10 +82,10 @@ function CameraCapture({ onCapture, onCancel }) {
   const [error, setError] = useState(null);
   const [ready, setReady] = useState(false);
   const [countdown, setCountdown] = useState(null);
-  const [detectorState, setDetectorState] = useState('loading'); // 'loading' | 'ready' | 'unavailable'
+  const [detectorState, setDetectorState] = useState('loading');
   const [checks, setChecks] = useState({
-    lighting: { status: 'checking', message: 'Checking lighting…' },
-    face: { status: 'checking', message: 'Looking for your face…' },
+    lighting: { status: 'checking', message: 'Checking lighting...' },
+    face: { status: 'checking', message: 'Looking for your face...' },
     position: { status: 'checking', message: 'Center your face in the oval' },
     angle: { status: 'checking', message: 'Face the camera straight on' },
   });
@@ -113,7 +107,6 @@ function CameraCapture({ onCapture, onCancel }) {
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     const ctx = canvas.getContext('2d');
-    // Mirror horizontally so the saved photo matches what the user saw.
     ctx.translate(canvas.width, 0);
     ctx.scale(-1, 1);
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
@@ -144,7 +137,6 @@ function CameraCapture({ onCapture, onCancel }) {
     const ctx = analysisCanvas.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(video, 0, 0, W, H);
 
-    // Lighting: mean luminance + rough uniformity of the central region.
     const cx = Math.floor(W * 0.25);
     const cy = Math.floor(H * 0.2);
     const cw = W - cx * 2;
@@ -163,13 +155,12 @@ function CameraCapture({ onCapture, onCancel }) {
     const std = Math.sqrt(Math.max(variance, 0));
 
     let lighting;
-    if (mean < 55) lighting = { status: 'bad', message: 'Too dark — find brighter light' };
-    else if (mean > 215) lighting = { status: 'bad', message: 'Too bright — reduce backlight' };
-    else if (std > 70) lighting = { status: 'warn', message: 'Uneven light — face a soft light source' };
+    if (mean < 55) lighting = { status: 'bad', message: 'Too dark - find brighter light' };
+    else if (mean > 215) lighting = { status: 'bad', message: 'Too bright - reduce backlight' };
+    else if (std > 70) lighting = { status: 'warn', message: 'Uneven light - face a soft light source' };
     else lighting = { status: 'good', message: 'Lighting looks good' };
 
-    // Face detection via the browser's FaceDetector API when available.
-    let face = { status: 'checking', message: 'Looking for your face…' };
+    let face = { status: 'checking', message: 'Looking for your face...' };
     let position = { status: 'checking', message: 'Center your face in the oval' };
     let angle = { status: 'checking', message: 'Face the camera straight on' };
     let hint = 'Align your face inside the oval';
@@ -178,7 +169,7 @@ function CameraCapture({ onCapture, onCancel }) {
       try {
         const faces = await detectorRef.current.detect(analysisCanvas);
         if (!faces || faces.length === 0) {
-          face = { status: 'bad', message: 'No face detected — face the camera' };
+          face = { status: 'bad', message: 'No face detected - face the camera' };
           position = { status: 'checking', message: 'Center your face in the oval' };
           angle = { status: 'checking', message: 'Face the camera straight on' };
           hint = 'Show your full face to the camera';
@@ -186,15 +177,12 @@ function CameraCapture({ onCapture, onCancel }) {
           const f = faces[0].boundingBox;
           const fx = f.x + f.width / 2;
           const fy = f.y + f.height / 2;
-          // Preview is mirrored horizontally, so we flip x-based directions
-          // for on-screen advice ("left/right" reflect what the user sees).
           const dx = (fx - W / 2) / W;
           const dy = (fy - H / 2) / H;
           const rel = f.width / W;
 
           face = { status: 'good', message: 'Face detected' };
 
-          // Framing: is the face touching / running off the frame edges?
           const margin = 0.03;
           const cutLeft = f.x < W * margin;
           const cutRight = f.x + f.width > W * (1 - margin);
@@ -202,27 +190,26 @@ function CameraCapture({ onCapture, onCancel }) {
           const cutBottom = f.y + f.height > H * (1 - margin);
           const cropped = cutLeft || cutRight || cutTop || cutBottom;
 
-          // Position guidance — distance and centering.
           if (rel < 0.28) {
             position = { status: 'warn', message: 'Move closer to the camera' };
-            hint = 'Move closer — fill more of the oval';
+            hint = 'Move closer - fill more of the oval';
           } else if (rel > 0.72 || cropped) {
             const parts = [];
-            if (cutLeft) parts.push('right'); // mirrored preview
+            if (cutLeft) parts.push('right');
             if (cutRight) parts.push('left');
             if (cutTop) parts.push('down');
             if (cutBottom) parts.push('up');
             if (parts.length) {
               const dir = parts.join(' and ');
-              position = { status: 'bad', message: `Face cut off — move ${dir}` };
+              position = { status: 'bad', message: `Face cut off - move ${dir}` };
               hint = `Move ${dir} so your whole face fits`;
             } else {
               position = { status: 'warn', message: 'Move a little farther back' };
-              hint = 'Move back — face is too close';
+              hint = 'Move back - face is too close';
             }
           } else if (Math.abs(dx) > 0.10 || Math.abs(dy) > 0.12) {
             const parts = [];
-            if (dx > 0.10) parts.push('right'); // mirrored
+            if (dx > 0.10) parts.push('right');
             else if (dx < -0.10) parts.push('left');
             if (dy > 0.12) parts.push('up');
             else if (dy < -0.12) parts.push('down');
@@ -233,8 +220,6 @@ function CameraCapture({ onCapture, onCancel }) {
             position = { status: 'good', message: 'Face is well positioned' };
           }
 
-          // Angle guidance from landmarks (roll from eye line, yaw from eye
-          // symmetry around the nose, pitch from eye vertical position).
           const lms = faces[0].landmarks || [];
           const eyes = lms
             .filter((l) => l.type === 'eye')
@@ -250,24 +235,18 @@ function CameraCapture({ onCapture, onCancel }) {
             const eyeMidY = (a.y + b.y) / 2;
             const eyeSpan = Math.hypot(b.x - a.x, b.y - a.y) || 1;
 
-            // Yaw: nose horizontal offset from midpoint between the eyes,
-            // normalised by eye distance.
             let yaw = 0;
             if (nose) yaw = (nose.x - eyeMidX) / eyeSpan;
 
-            // Pitch: where the eye line sits inside the face box.
-            // Upright, forward-facing eyes sit around 40% down the box.
             const pitchRel = (eyeMidY - f.y) / f.height;
 
             if (Math.abs(rollDeg) > 8) {
-              const dir = rollDeg > 0 ? 'right' : 'left'; // mirrored: user sees inverted tilt
+              const dir = rollDeg > 0 ? 'right' : 'left';
               const userDir = rollDeg > 0 ? 'left' : 'right';
               angle = { status: 'warn', message: `Tilt your head ${userDir} to level` };
-              hint = `Tilt your head ${userDir} — keep it level`;
+              hint = `Tilt your head ${userDir} - keep it level`;
               void dir;
             } else if (Math.abs(yaw) > 0.18) {
-              // yaw > 0 → nose right of eye midpoint (in image coords).
-              // Preview is mirrored, so user needs to turn the other way.
               const userDir = yaw > 0 ? 'right' : 'left';
               angle = { status: 'warn', message: `Turn your head slightly ${userDir}` };
               hint = `Turn slightly ${userDir} to face the camera`;
@@ -281,9 +260,8 @@ function CameraCapture({ onCapture, onCancel }) {
               angle = { status: 'good', message: 'Head angle looks good' };
             }
           } else if (mouth && nose) {
-            // Only one eye visible → strong yaw.
-            angle = { status: 'warn', message: 'Face the camera — one eye is hidden' };
-            hint = 'Face the camera — we can only see one eye';
+            angle = { status: 'warn', message: 'Face the camera - one eye is hidden' };
+            hint = 'Face the camera - we can only see one eye';
           } else {
             angle = { status: 'checking', message: 'Face the camera straight on' };
           }
@@ -293,24 +271,21 @@ function CameraCapture({ onCapture, onCancel }) {
             angle.status === 'good' &&
             lighting.status === 'good'
           ) {
-            hint = 'Hold still…';
+            hint = 'Hold still...';
           }
         }
       } catch {
-        // FaceDetector may throw transiently; keep previous state.
       }
     } else {
-      // No detector at all — capture is disabled below; still show status.
       face = { status: 'bad', message: 'Face detector unavailable' };
-      position = { status: 'checking', message: '—' };
-      angle = { status: 'checking', message: '—' };
+      position = { status: 'checking', message: '-' };
+      angle = { status: 'checking', message: '-' };
       hint = 'Face detection is required. Please upload a photo instead.';
     }
 
     setChecks({ lighting, face, position, angle });
     setPrimaryHint(hint);
 
-    // Face detection is REQUIRED — never auto-capture without a verified face.
     const allGood =
       !!detectorRef.current &&
       lighting.status === 'good' &&
@@ -424,7 +399,7 @@ function CameraCapture({ onCapture, onCancel }) {
               <span className="ch-v" />
             </div>
             {countdown != null && <div className="camera-countdown">{countdown}</div>}
-            {!ready && <div className="camera-loading">Starting camera…</div>}
+            {!ready && <div className="camera-loading">Starting camera...</div>}
             {ready && (
               <div className="camera-hint-banner" role="status">
                 {primaryHint}
@@ -447,7 +422,7 @@ function CameraCapture({ onCapture, onCancel }) {
 
           {detectorState === 'loading' && (
             <div className="status-message" style={{ background: 'rgba(66,153,225,0.12)', color: 'var(--info)', marginTop: '12px' }}>
-              Loading face detector…
+              Loading face detector...
             </div>
           )}
           {detectorState === 'unavailable' && (
@@ -472,7 +447,7 @@ function CameraCapture({ onCapture, onCancel }) {
               disabled={!ready || !overallReady}
               title={overallReady ? 'Capture now' : 'Fix the checks above to enable capture'}
             >
-              {overallReady ? '📸 Capture now' : `Waiting — ${totalCount - goodCount} to fix`}
+              {overallReady ? '📸 Capture now' : `Waiting - ${totalCount - goodCount} to fix`}
             </button>
             <button className="btn btn-outline" onClick={handleCancel}>
               Cancel

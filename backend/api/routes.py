@@ -1,11 +1,3 @@
-"""
-API Router: Analysis Endpoints
-
-POST /api/v1/analyze   - Upload image, receive analysis report
-GET  /api/v1/report/{id} - Retrieve a saved report
-GET  /api/v1/reports   - List all reports
-"""
-
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -17,7 +9,6 @@ from shared.schemas import AnalysisReport, AnalyzeResponse
 
 router = APIRouter(prefix="/api/v1", tags=["analysis"])
 
-# Service instance (initialized once)
 _service: Optional[AnalysisService] = None
 
 
@@ -29,7 +20,7 @@ def _get_service() -> AnalysisService:
 
 
 ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp", "image/bmp"}
-MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
+MAX_FILE_SIZE = 10 * 1024 * 1024
 
 
 @router.post("/analyze", response_model=AnalyzeResponse)
@@ -37,16 +28,12 @@ async def analyze_image(
     file: UploadFile = File(...),
     current_user: Optional[Dict[str, Any]] = Depends(get_current_user),
 ):
-    """Upload a face image for skincare analysis."""
-
-    # Validate content type
     if file.content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(
             status_code=400,
             detail=f"Unsupported file type: {file.content_type}. Accepted: JPEG, PNG, WebP, BMP.",
         )
 
-    # Read and validate size
     image_bytes = await file.read()
     if len(image_bytes) > MAX_FILE_SIZE:
         raise HTTPException(status_code=400, detail="File too large. Maximum size is 10MB.")
@@ -68,7 +55,6 @@ async def get_report(
     report_id: str,
     current_user: Optional[Dict[str, Any]] = Depends(get_current_user),
 ):
-    """Retrieve a previously generated report by ID (owner only)."""
     if current_user is None:
         raise HTTPException(status_code=401, detail="Authentication required")
 
@@ -84,7 +70,6 @@ async def list_reports(
     limit: int = 50,
     current_user: Optional[Dict[str, Any]] = Depends(get_current_user),
 ):
-    """List recent analysis reports for the authenticated user."""
     if current_user is None:
         raise HTTPException(status_code=401, detail="Authentication required")
 

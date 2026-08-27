@@ -9,9 +9,6 @@ import Register from './pages/Register';
 import UserMenu from './components/UserMenu';
 import { clearAuthToken, clearUsername, getCurrentUsername, getStoredToken, saveAuthToken, saveUsername } from './auth';
 
-// Route guard: anything wrapped in this requires a logged-in user. Guests are
-// bounced to /login, and we remember where they were headed (`from`) so we can
-// send them straight back there after a successful login.
 function ProtectedRoute({ isLoggedIn, children }) {
   const location = useLocation();
   if (!isLoggedIn) {

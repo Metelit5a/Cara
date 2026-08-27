@@ -4,7 +4,7 @@ import { analyzeImage } from '../api';
 import CameraCapture from '../components/CameraCapture';
 
 function AnalyzePage() {
-  const [mode, setMode] = useState('upload'); // 'upload' | 'camera'
+  const [mode, setMode] = useState('upload');
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -128,7 +128,7 @@ function AnalyzePage() {
         <div className="photo-tips">
           <h4 className="photo-tips-title">Tips for the best results</h4>
           <ul className="photo-tips-list">
-            <li><span className="tip-icon">💡</span> Use bright, even lighting — avoid harsh shadows</li>
+            <li><span className="tip-icon">💡</span> Use bright, even lighting - avoid harsh shadows</li>
             <li><span className="tip-icon">🙂</span> Face the camera directly, fill the frame with your face</li>
             <li><span className="tip-icon">👓</span> Remove glasses, hats, and pull back hair</li>
             <li><span className="tip-icon">🧼</span> Use a clean, makeup-free face for accurate analysis</li>

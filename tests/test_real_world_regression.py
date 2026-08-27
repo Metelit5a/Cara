@@ -1,27 +1,3 @@
-"""
-Real-World Regression Tests — the tests we WISH we had before.
-
-These tests exercise the models on the same kind of images real users
-upload (well-lit adult portraits/selfies), not on training data.
-
-Why this file exists:
-  `test_model_accuracy.py` pulls samples straight from the training
-  folders and just verifies the model remembers them. It passes even
-  when the model is catastrophically overfit and never predicts some
-  classes on real inputs (the bug that motivated this suite).
-
-Three layers of protection:
-  1. Per-image assertions against hand-labelled ground truth in
-     `tests/fixtures/real_world_labels.json`. `null` fields are skipped.
-  2. Population-level sanity checks over the whole real-world folder
-     (catches class-collapse — e.g. "always predicts wrinkles").
-  3. Multi-label specific assertions on the skin_conditions model
-     (empty findings on clean faces, per-condition thresholds).
-
-If the skin_conditions checkpoint isn't present yet (e.g. before the
-first multi-label training run) the multi-label assertions skip cleanly.
-"""
-
 from __future__ import annotations
 
 import json
@@ -32,7 +8,6 @@ from typing import Dict, List
 import pytest
 
 
-# ── Locations ────────────────────────────────────────────────────────────────
 REAL_WORLD_DIR = Path("image tests people")
 FIXTURE_PATH = Path("tests/fixtures/real_world_labels.json")
 CHECKPOINT_DIR = Path("model_service/checkpoints")
@@ -55,7 +30,7 @@ requires_real_images = pytest.mark.skipif(
 )
 
 
-# ── Helpers ──────────────────────────────────────────────────────────────────
+
 def _orchestrator():
     from model_service.inference.orchestrator import InferenceOrchestrator
 
@@ -63,17 +38,12 @@ def _orchestrator():
 
 
 def _pipeline():
-    """Face-crop preprocessing pipeline — same one the app uses."""
     from model_service.preprocessing.pipeline import PreprocessingPipeline
 
     return PreprocessingPipeline(require_face=True, apply_mask=False)
 
 
 def _predict(orchestrator, pipeline, path: Path) -> dict:
-    """Run the SAME inference path the app uses: face-crop → model.
-
-    Returns {} if face detection fails.
-    """
     with path.open("rb") as f:
         image_bytes = f.read()
     pre, tensor = pipeline.process(image_bytes)
@@ -100,7 +70,6 @@ def _real_images() -> List[Path]:
 
 
 def _finding_labels(multi_label_pred) -> List[str]:
-    """Extract the string labels from a `MultiLabelPrediction`."""
     from shared.schemas import MultiLabelPrediction
 
     if not isinstance(multi_label_pred, MultiLabelPrediction):
@@ -108,23 +77,12 @@ def _finding_labels(multi_label_pred) -> List[str]:
     return [f.label.value for f in multi_label_pred.findings]
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# Layer 1 — per-image ground-truth assertions
-# ═══════════════════════════════════════════════════════════════════════════════
-
 
 @requires_core_checkpoints
 @requires_real_images
 class TestLabelledRealWorldImages:
-    """Assert predictions match human labels for real-world reference photos.
-
-    A field set to `null` in the fixture is skipped (so partially-labelled
-    images are OK).
-    """
-
     @pytest.fixture(autouse=True)
     def _bind(self):
-        # Fresh orchestrator + pipeline per test method for isolation.
         self.orchestrator = _orchestrator()
         self.pipeline = _pipeline()
 
@@ -165,12 +123,6 @@ class TestLabelledRealWorldImages:
     @requires_multi_label
     @pytest.mark.parametrize("filename, expected", list(_load_fixture().items()))
     def test_skin_conditions_matches_label(self, filename, expected):
-        """Multi-label: findings on the photo must equal the expected set.
-
-        A missing `skin_conditions` key skips. An explicit `[]` means the
-        model MUST report no findings — the "clean skin" case that used
-        to fail because the old model always hallucinated a class.
-        """
         if "skin_conditions" not in expected or expected["skin_conditions"] is None:
             pytest.skip("skin_conditions label not provided")
         expected_set = set(expected["skin_conditions"])
@@ -185,16 +137,10 @@ class TestLabelledRealWorldImages:
         )
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# Layer 2 — population sanity checks (catch class collapse)
-# ═══════════════════════════════════════════════════════════════════════════════
-
 
 @requires_core_checkpoints
 @requires_real_images
 class TestRealWorldPopulationSanity:
-    """Population-level checks over ALL real-world images."""
-
     @pytest.fixture(autouse=True, scope="class")
     def _distribution(self, request):
         from shared.schemas import MultiLabelPrediction, ModelPrediction
@@ -245,14 +191,12 @@ class TestRealWorldPopulationSanity:
         request.cls._face_failures = face_failures
 
     def test_face_detection_covers_most_photos(self):
-        """Face-crop pipeline should succeed on at least 80% of real photos."""
         assert self._face_failures / max(self._n_images, 1) <= 0.20, (
             f"Face detection failed on {self._face_failures}/{self._n_images} real photos. "
             "Check rotation-fallback and EXIF handling in preprocessing/pipeline.py."
         )
 
     def test_acne_does_not_overpredict_severe(self):
-        """Adult real-world portraits should rarely be `severe` (≤30%)."""
         total = sum(self._buckets["acne"].values())
         severe = self._buckets["acne"].get("severe", 0)
         ratio = severe / total if total else 0
@@ -262,7 +206,6 @@ class TestRealWorldPopulationSanity:
         )
 
     def test_confidence_distribution_is_reasonable(self):
-        """Mean confidence should be within (0.30, 0.98)."""
         for key, confs in self._confidences.items():
             if not confs:
                 continue
@@ -274,22 +217,16 @@ class TestRealWorldPopulationSanity:
 
     @requires_multi_label
     def test_skin_conditions_reports_empty_findings_sometimes(self):
-        """The clean-skin case (empty findings) MUST occur on real portraits.
-
-        This is the exact bug that motivated the refactor: the old
-        single-label model never predicted `healthy` on any real photo.
-        """
         if not self._skin_conditions_available:
             pytest.skip("skin_conditions model output not present")
         assert self._images_with_no_finding > 0, (
-            "skin_conditions model flagged something on EVERY real photo — "
+            "skin_conditions model flagged something on EVERY real photo. "
             "'no notable conditions' should occur on at least some clean faces. "
             f"Per-condition tallies: {dict(self._multi_label_findings)}."
         )
 
     @requires_multi_label
     def test_skin_conditions_does_not_flag_everything(self):
-        """Model shouldn't flag both conditions on more than 60% of photos."""
         if not self._skin_conditions_available:
             pytest.skip("skin_conditions model output not present")
         total = self._n_images - self._face_failures

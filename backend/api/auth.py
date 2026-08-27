@@ -1,5 +1,3 @@
-"""Authentication endpoints and helpers for the Cara backend."""
-
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
@@ -28,13 +26,7 @@ async def load_users() -> List[Dict[str, Any]]:
 
 
 async def save_users(users: List[Dict[str, Any]]) -> None:
-    # Replace entire users file/collection
-    # For JSON backend, list_users + save_user for each user is used by callers.
-    # Keep a simple implementation that writes each user via save_user.
-    # Clear existing by writing via repository (JSON backend will overwrite file when saving users sequentially).
-    # First remove all existing users (only JSON backend supports replace via file in our implementation).
     existing = await _repository.list_users()
-    # naive replace: save each provided user (they should contain ids when relevant)
     for u in users:
         await _repository.save_user(u)
 
@@ -61,7 +53,6 @@ def create_access_token(subject: str, expires_delta: timedelta | None = None) ->
 async def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
 ) -> Optional[Dict[str, Any]]:
-    # Make this dependency async so it can query the storage backend.
     if credentials is None:
         return None
 
@@ -74,7 +65,6 @@ async def get_current_user(
     if not subject:
         raise HTTPException(status_code=401, detail="Invalid authentication credentials")
 
-    # subject is usually the user id; try to load by id first, then by email
     user = None
     user = await _repository.get_user(user_id=subject)
 
@@ -88,7 +78,6 @@ async def get_current_user(
 
 @router.post("/register", response_model=Dict[str, str])
 async def register_user(user: UserCreate):
-    # Check existing by email
     existing = await _repository.get_user(email=user.email)
     if existing is not None:
         raise HTTPException(status_code=400, detail="Email already registered")

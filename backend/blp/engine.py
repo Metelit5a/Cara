@@ -1,19 +1,3 @@
-"""
-Business Logic Processing Engine
-
-Rule-based engine that interprets model outputs and generates
-explainable skincare recommendations.
-
-Processes outputs from 3 models:
-  1. Acne Severity  → acne-specific recommendations
-  2. Skin Type      → skin-type-appropriate products
-  3. Skin Conditions → multi-label: pores and/or blackheads
-     (may be empty — meaning no notable conditions detected)
-
-Rules are loaded from rules.json, keeping the system data-driven
-and easily configurable without code changes.
-"""
-
 import json
 import logging
 from pathlib import Path
@@ -33,8 +17,6 @@ logger = logging.getLogger(__name__)
 
 
 class BLPEngine:
-    """Rule-based business logic processing engine."""
-
     def __init__(self, rules_path: Optional[str] = None):
         if rules_path is None:
             rules_path = str(Path(__file__).parent / "rules.json")
@@ -59,22 +41,10 @@ class BLPEngine:
         self,
         predictions: Dict[str, Union[ModelPrediction, MultiLabelPrediction]],
     ) -> BLPResult:
-        """Process model predictions into a combined BLP result.
-
-        Args:
-            predictions: Dict with keys 'acne', 'skin_type', 'skin_conditions'.
-                         'acne' and 'skin_type' are `ModelPrediction`s;
-                         'skin_conditions' is a `MultiLabelPrediction` whose
-                         `findings` may be empty (nothing to report).
-
-        Returns:
-            BLPResult with combined recommendations and explanations.
-        """
         all_recommendations: List[Recommendation] = []
         explanations: List[str] = []
         educational_notes: List[str] = []
 
-        # ── Acne Severity ──
         acne_pred = predictions.get("acne")
         acne_severity = AcneSeverity.CLEAR
         if (
@@ -90,7 +60,6 @@ class BLPEngine:
             for rec in rule.get("recommendations", []):
                 all_recommendations.append(Recommendation(**rec))
 
-        # ── Skin Type ──
         skin_type_pred = predictions.get("skin_type")
         skin_type = None
         if (
@@ -107,14 +76,6 @@ class BLPEngine:
                 if not any(r.ingredient == rec["ingredient"] for r in all_recommendations):
                     all_recommendations.append(Recommendation(**rec))
 
-        # ── Skin Conditions (multi-label) ──
-        #
-        # The multi-label model already applied its own threshold in the
-        # orchestrator, so any finding here is above the sigmoid threshold.
-        # We simply iterate and combine recommendations. If `findings` is
-        # empty we say nothing about skin conditions — the user's instinct
-        # ("if it doesn't find blackheads or pores, it can assume he is
-        # healthy or just not talk about it") is captured here.
         skin_pred = predictions.get("skin_conditions")
         conditions_found: List[SkinCondition] = []
         if isinstance(skin_pred, MultiLabelPrediction):
@@ -129,7 +90,6 @@ class BLPEngine:
                     if not any(r.ingredient == rec["ingredient"] for r in all_recommendations):
                         all_recommendations.append(Recommendation(**rec))
 
-        # ── Combine ──
         combined_explanation = " ".join(explanations) if explanations else "Analysis complete."
         combined_educational = " ".join(educational_notes) if educational_notes else ""
 
@@ -143,7 +103,6 @@ class BLPEngine:
         )
 
 
-# ── Singleton ────────────────────────────────────────────────────────────────
 
 _engine: Optional[BLPEngine] = None
 

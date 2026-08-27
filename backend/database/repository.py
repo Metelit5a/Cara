@@ -1,13 +1,3 @@
-"""
-Storage Repository Interface
-
-Defines an abstract interface for data storage. Implementations:
-- JsonStorageRepository: File-based JSON storage (current POC)
-- MongoStorageRepository: MongoDB storage (prepared, not connected)
-
-Switching backends requires only changing STORAGE_BACKEND in .env.
-"""
-
 import json
 import os
 from abc import ABC, abstractmethod
@@ -20,8 +10,6 @@ from shared.schemas import AnalysisReport
 
 
 class StorageRepository(ABC):
-    """Abstract storage interface for reports."""
-
     @abstractmethod
     async def save_report(self, report: AnalysisReport, user_id: Optional[str] = None) -> str:
         ...
@@ -34,7 +22,6 @@ class StorageRepository(ABC):
     async def list_reports(self, limit: int = 50, user_id: Optional[str] = None) -> List[AnalysisReport]:
         ...
 
-    # User storage methods
     @abstractmethod
     async def save_user(self, user: Dict[str, Any]) -> str:
         ...
@@ -49,13 +36,10 @@ class StorageRepository(ABC):
 
 
 class JsonStorageRepository(StorageRepository):
-    """File-based JSON storage for POC. Each report is a separate JSON file."""
-
     def __init__(self, storage_path: str = "storage"):
         self.reports_dir = Path(storage_path) / "reports"
         self.reports_dir.mkdir(parents=True, exist_ok=True)
         self.users_file = Path(storage_path) / "users.json"
-        # ensure users file exists
         if not self.users_file.exists():
             self.users_file.parent.mkdir(parents=True, exist_ok=True)
             self.users_file.write_text("[]", encoding="utf-8")
@@ -94,9 +78,7 @@ class JsonStorageRepository(StorageRepository):
                 break
         return reports
 
-    # -- User methods (JSON file) --
     async def save_user(self, user: Dict[str, Any]) -> str:
-        # Load existing users, replace if id present, otherwise append
         users = []
         with open(self.users_file, "r", encoding="utf-8") as f:
             users = json.load(f)
@@ -104,7 +86,6 @@ class JsonStorageRepository(StorageRepository):
         if "id" in user and any(u.get("id") == user.get("id") for u in users):
             users = [user if u.get("id") == user.get("id") else u for u in users]
         else:
-            # assign id if missing
             if "id" not in user:
                 user = dict(user)
                 user["id"] = str(len(users) + 1)
@@ -131,14 +112,6 @@ class JsonStorageRepository(StorageRepository):
 
 
 class MongoStorageRepository(StorageRepository):
-    """MongoDB storage (prepared for future connection).
-
-    To activate:
-    1. Set STORAGE_BACKEND=mongodb in .env
-    2. Set MONGODB_URI and MONGODB_DB_NAME
-    3. Install motor: pip install motor
-    """
-
     def __init__(self, uri: str, db_name: str):
         self._uri = uri
         self._db_name = db_name
@@ -190,7 +163,6 @@ class MongoStorageRepository(StorageRepository):
             reports.append(AnalysisReport(**doc))
         return reports
 
-    # -- User methods (Mongo) --
     async def save_user(self, user: Dict[str, Any]) -> str:
         users_col = await self._get_users_collection()
         user_doc = dict(user)
@@ -204,17 +176,13 @@ class MongoStorageRepository(StorageRepository):
 
     async def get_user(self, user_id: Optional[str] = None, email: Optional[str] = None) -> Optional[Dict[str, Any]]:
         users_col = await self._get_users_collection()
-        # Prefer querying by email if provided, otherwise by id.
-        # When querying by id, try both the raw string and an ObjectId.
         if email is not None and user_id is None:
             doc = await users_col.find_one({"email": email})
         else:
-            # try direct string match first
             doc = None
             if user_id is not None:
                 doc = await users_col.find_one({"_id": user_id})
                 if doc is None:
-                    # try treating id as ObjectId
                     try:
                         from bson.objectid import ObjectId
 
@@ -222,13 +190,11 @@ class MongoStorageRepository(StorageRepository):
                         doc = await users_col.find_one({"_id": oid})
                     except Exception:
                         doc = None
-            # if not found by id and email provided, try email fallback
             if doc is None and email is not None:
                 doc = await users_col.find_one({"email": email})
 
         if doc is None:
             return None
-        # normalize id to string
         raw_id = doc.pop("_id", None)
         doc["id"] = str(raw_id) if raw_id is not None else None
         return doc
@@ -245,7 +211,6 @@ class MongoStorageRepository(StorageRepository):
 
 
 def create_repository() -> StorageRepository:
-    """Factory: create the appropriate storage repository based on config."""
     from shared.config import settings
 
     if settings.storage_backend == "mongodb":

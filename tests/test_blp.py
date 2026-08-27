@@ -1,5 +1,3 @@
-"""Tests for the BLP Engine with the multi-label skin_conditions model."""
-
 import pytest
 from backend.blp.engine import BLPEngine
 from shared.schemas import (
@@ -18,7 +16,6 @@ def engine():
 
 
 def _make_prediction(model_name: str, label: str, confidence: float) -> ModelPrediction:
-    """Helper to create a single-label ModelPrediction."""
     class_maps = {
         "acne": ["clear", "mild", "moderate", "severe"],
         "skin_type": ["combination", "dry", "normal", "oily"],
@@ -37,13 +34,6 @@ def _make_prediction(model_name: str, label: str, confidence: float) -> ModelPre
 
 
 def _make_multi_label(*findings) -> MultiLabelPrediction:
-    """Build a MultiLabelPrediction from (label, confidence) tuples.
-
-    Examples:
-        _make_multi_label()                                     # empty (clean)
-        _make_multi_label(("pores", 0.9))                       # one finding
-        _make_multi_label(("pores", 0.8), ("blackheads", 0.7))  # both
-    """
     all_scores = {"blackheads": 0.0, "pores": 0.0}
     findings_list = []
     for label, conf in findings:
@@ -92,10 +82,7 @@ class TestBLPBasicProcessing:
 
 
 class TestBLPSkinConditionsMultiLabel:
-    """New multi-label semantics — 0, 1, or 2 findings."""
-
     def test_no_findings_yields_no_condition_recommendations(self, engine):
-        """Empty findings list = 'no notable conditions', report says nothing."""
         predictions = {"skin_conditions": _make_multi_label()}
         result = engine.process(predictions)
         assert result.skin_conditions == []
@@ -114,7 +101,6 @@ class TestBLPSkinConditionsMultiLabel:
         assert any("Salicylic" in r.ingredient for r in result.recommendations)
 
     def test_both_pores_and_blackheads(self, engine):
-        """The whole point of multi-label: report BOTH when both are present."""
         predictions = {
             "skin_conditions": _make_multi_label(("pores", 0.8), ("blackheads", 0.75))
         }
@@ -139,7 +125,6 @@ class TestBLPMultiModel:
         assert len(result.recommendations) > 3
 
     def test_clean_skin_across_all_models(self, engine):
-        """Clear acne + normal skin + no conditions → minimal report."""
         predictions = {
             "acne": _make_prediction("acne", "clear", 0.9),
             "skin_type": _make_prediction("skin_type", "normal", 0.85),
@@ -198,7 +183,6 @@ class TestBLPAllRulesReachable:
             assert result.skin_type == SkinType(stype)
 
     def test_all_skin_condition_rules(self, engine):
-        """Both multi-label classes should produce non-empty recommendations."""
         for cond in ["pores", "blackheads"]:
             preds = {"skin_conditions": _make_multi_label((cond, 0.8))}
             result = engine.process(preds)

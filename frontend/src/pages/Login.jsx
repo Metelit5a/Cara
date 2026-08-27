@@ -38,7 +38,7 @@ function Login({ authValue }) {
 
       {location.state?.from && (
         <div className="status-message status-info">
-          Please log in to continue — your skin analysis is just one step away.
+          Please log in to continue - your skin analysis is just one step away.
         </div>
       )}
 

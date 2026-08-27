@@ -2,8 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { getReport } from '../api';
 
-// Map a raw confidence score (0-1) to a qualitative level for display.
-// Showing "Low / Medium / High" reads far better in a demo than a bare 42%.
 function getConfidenceLevel(confidence) {
   const pct = (confidence || 0) * 100;
   if (pct >= 60) return { label: 'High', color: '#48BB78', fill: 90 };
@@ -66,7 +64,6 @@ function ResultsPage() {
     );
   }
 
-  // Handle non-success statuses
   if (report.status !== 'success') {
     return (
       <div className="card">
@@ -84,7 +81,6 @@ function ResultsPage() {
 
   return (
     <div>
-      {/* Acne Severity & Confidence */}
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
           <h2>Acne Analysis</h2>
@@ -96,7 +92,6 @@ function ResultsPage() {
         <ConfidenceMeter confidence={report.acne_confidence} />
       </div>
 
-      {/* Skin Type */}
       {report.skin_type && (
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
@@ -109,7 +104,6 @@ function ResultsPage() {
         </div>
       )}
 
-      {/* Skin Conditions (multi-label: 0, 1, or 2 findings) */}
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
           <h2>Skin Conditions</h2>
@@ -140,14 +134,12 @@ function ResultsPage() {
         )}
       </div>
 
-      {/* Combined Explanation */}
       <div className="card">
         <p style={{ color: 'var(--text-light)', lineHeight: '1.7' }}>
           {report.explanation}
         </p>
       </div>
 
-      {/* Recommendations */}
       {report.recommendations?.length > 0 && (
         <div className="card">
           <h3 style={{ marginBottom: '16px' }}>Recommended Ingredients</h3>
@@ -163,7 +155,6 @@ function ResultsPage() {
         </div>
       )}
 
-      {/* Educational Note */}
       {report.educational_note && (
         <div className="card status-info">
           <strong>Educational Note</strong>
@@ -171,7 +162,6 @@ function ResultsPage() {
         </div>
       )}
 
-      {/* Actions */}
       <div style={{ display: 'flex', gap: '12px' }}>
         <button className="btn btn-primary" style={{ flex: 1 }} onClick={() => navigate('/analyze')}>
           New Analysis

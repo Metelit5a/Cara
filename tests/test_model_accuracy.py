@@ -1,28 +1,12 @@
-"""
-Model Algorithm Tests — Verify each model produces correct predictions.
-
-These tests load the actual trained checkpoints and verify they predict
-correctly on known ground truth images from the training data.
-
-IMPORTANT: These tests require:
-  1. Model checkpoints in model_service/checkpoints/
-  2. Dataset images in data/ directories
-
-If checkpoints are missing, tests are skipped (not failed).
-Run these before pushing to main to catch algorithm regressions.
-"""
-
 import pytest
 from pathlib import Path
 
 import torch
 from PIL import Image
 
-# Skip all tests in this module if checkpoints don't exist
 CHECKPOINT_DIR = Path("model_service/checkpoints")
 ACNE_CHECKPOINT = CHECKPOINT_DIR / "acne_model_best.pth"
 SKIN_TYPE_CHECKPOINT = CHECKPOINT_DIR / "skin_type_model_best.pth"
-# The legacy `skin_issues_model_best.pth` is no longer loaded by the app.
 
 DATA_DIR = Path("data")
 
@@ -35,41 +19,30 @@ requires_skin_type_model = pytest.mark.skipif(
 
 
 def _get_orchestrator():
-    """Get a fresh orchestrator instance."""
     from model_service.inference.orchestrator import InferenceOrchestrator
     return InferenceOrchestrator()
 
 
 def _load_and_predict(orchestrator, image_path: Path) -> dict:
-    """Load an image and run prediction through the orchestrator."""
     img = Image.open(image_path).convert("RGB")
     tensor = orchestrator.transform(img)
     return orchestrator.predict_all(tensor)
 
 
 def _get_sample_images(folder: Path, count: int = 5) -> list:
-    """Get up to `count` sample images from a folder."""
     extensions = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
     images = [p for p in folder.iterdir() if p.suffix.lower() in extensions]
     return images[:count]
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# Acne Model Tests
-# ═══════════════════════════════════════════════════════════════════════════════
-
-
 @requires_acne_model
 class TestAcneModelAlgorithm:
-    """Verify the acne model predicts correctly on known images."""
-
     @pytest.fixture(autouse=True)
     def setup(self):
         self.orchestrator = _get_orchestrator()
         assert "acne" in self.orchestrator.loaded_models
 
     def test_clear_skin_predicted_correctly(self):
-        """Images from the 'clear' class should predict as clear."""
         clear_dir = DATA_DIR / "acne_severity" / "clear"
         if not clear_dir.exists():
             pytest.skip("Clear acne images not found")
@@ -81,14 +54,12 @@ class TestAcneModelAlgorithm:
             if "acne" in results and results["acne"].predicted_label == "clear":
                 correct += 1
 
-        # At least 70% of clear images should be predicted as clear
         accuracy = correct / len(images) if images else 0
         assert accuracy >= 0.7, (
             f"Clear skin accuracy too low: {accuracy:.0%} ({correct}/{len(images)})"
         )
 
     def test_severe_acne_predicted_correctly(self):
-        """Images from 'severe' class should predict as severe."""
         severe_dir = DATA_DIR / "acne_severity" / "severe"
         if not severe_dir.exists():
             pytest.skip("Severe acne images not found")
@@ -106,7 +77,6 @@ class TestAcneModelAlgorithm:
         )
 
     def test_acne_output_has_valid_labels(self):
-        """Acne predictions should always be one of the 4 valid labels."""
         valid_labels = {"clear", "mild", "moderate", "severe"}
         clear_dir = DATA_DIR / "acne_severity" / "clear"
         if not clear_dir.exists():
@@ -121,7 +91,6 @@ class TestAcneModelAlgorithm:
                 assert len(results["acne"].all_probabilities) == 4
 
     def test_acne_probabilities_sum_to_one(self):
-        """Model output probabilities should sum to approximately 1.0."""
         clear_dir = DATA_DIR / "acne_severity" / "clear"
         if not clear_dir.exists():
             pytest.skip("Acne images not found")
@@ -134,22 +103,14 @@ class TestAcneModelAlgorithm:
                 assert abs(prob_sum - 1.0) < 0.01, f"Probabilities sum to {prob_sum}"
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# Skin Type Model Tests
-# ═══════════════════════════════════════════════════════════════════════════════
-
-
 @requires_skin_type_model
 class TestSkinTypeModelAlgorithm:
-    """Verify the skin type model predicts correctly on known images."""
-
     @pytest.fixture(autouse=True)
     def setup(self):
         self.orchestrator = _get_orchestrator()
         assert "skin_type" in self.orchestrator.loaded_models
 
     def test_oily_skin_predicted_correctly(self):
-        """Images from 'oily' class should predict as oily."""
         oily_dir = DATA_DIR / "skin_type" / "test" / "oily"
         if not oily_dir.exists():
             pytest.skip("Oily skin test images not found")
@@ -167,7 +128,6 @@ class TestSkinTypeModelAlgorithm:
         )
 
     def test_dry_skin_predicted_correctly(self):
-        """Images from 'dry' class should predict as dry."""
         dry_dir = DATA_DIR / "skin_type" / "test" / "dry"
         if not dry_dir.exists():
             pytest.skip("Dry skin test images not found")
@@ -185,7 +145,6 @@ class TestSkinTypeModelAlgorithm:
         )
 
     def test_skin_type_output_has_valid_labels(self):
-        """Skin type predictions should always be one of 4 valid labels."""
         valid_labels = {"oily", "dry", "normal", "combination"}
         test_dir = DATA_DIR / "skin_type" / "test" / "oily"
         if not test_dir.exists():
@@ -199,17 +158,6 @@ class TestSkinTypeModelAlgorithm:
                 assert len(results["skin_type"].all_probabilities) == 4
 
 
-# ═══════════════════════════════════════════════════════════════════════════════
-# Skin Conditions Model Tests (multi-label)
-# ═══════════════════════════════════════════════════════════════════════════════
-#
-# The legacy single-label `TestSkinIssuesModelAlgorithm` was removed with the
-# switch to multi-label. Those tests validated the deprecated `skin_issues`
-# model which is no longer loaded by the orchestrator (see
-# `data/skin_issues/README.md`). The multi-label successor is exercised by:
-#   - Training-data smoke tests below (this file)
-#   - Real-world regression: `tests/test_real_world_regression.py`
-
 
 SKIN_CONDITIONS_CHECKPOINT = CHECKPOINT_DIR / "skin_conditions_model_best.pth"
 requires_skin_conditions_model = pytest.mark.skipif(
@@ -220,13 +168,6 @@ requires_skin_conditions_model = pytest.mark.skipif(
 
 @requires_skin_conditions_model
 class TestSkinConditionsModelAlgorithm:
-    """Sanity checks for the multi-label skin_conditions model on training data.
-
-    These test that positive examples trigger their expected finding, and
-    that clean-skin examples produce empty findings. Uses training data so
-    this is a memorisation smoke test, NOT proof of generalisation \u2014 that
-    lives in `test_real_world_regression.py`.
-    """
 
     @pytest.fixture(autouse=True)
     def setup(self):
@@ -267,7 +208,6 @@ class TestSkinConditionsModelAlgorithm:
         )
 
     def test_negative_examples_mostly_empty(self):
-        """Clean-skin (`negative/`) images should mostly produce empty findings."""
         d = DATA_DIR / "skin_conditions" / "negative"
         if not d.exists():
             pytest.skip("Negative (clean skin) training images not found")

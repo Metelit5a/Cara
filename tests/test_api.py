@@ -1,5 +1,3 @@
-"""Tests for the API endpoints."""
-
 import io
 from pathlib import Path
 
@@ -35,7 +33,6 @@ def auth_headers(client):
 
 @pytest.fixture
 def sample_jpeg_bytes():
-    """Generate a valid JPEG image for testing."""
     img = Image.new("RGB", (300, 300), color=(200, 150, 130))
     buf = io.BytesIO()
     img.save(buf, format="JPEG")
@@ -61,7 +58,6 @@ def reset_user_store():
 
 @pytest.fixture
 def sample_png_bytes():
-    """Generate a valid PNG image."""
     img = Image.new("RGB", (300, 300), color=(200, 150, 130))
     buf = io.BytesIO()
     img.save(buf, format="PNG")
